@@ -1,0 +1,124 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function hasRole(roles) {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/members/$(request.auth.uid)).data.role in roles;
+    }
+
+    function isDate(value) {
+      return value is string &&
+        value.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+    }
+
+    function validEntry(data) {
+      return data.keys().hasAll(['category', 'title', 'detail', 'entryDate', 'eventDate', 'createdAt']) &&
+        data.keys().hasOnly(['category', 'title', 'detail', 'entryDate', 'eventDate', 'createdAt']) &&
+        data.category in ['materials', 'homework', 'exam', 'other'] &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 100 &&
+        data.detail is string && data.detail.size() <= 1500 &&
+        isDate(data.entryDate) &&
+        (data.eventDate == null || isDate(data.eventDate)) &&
+        data.createdAt is timestamp;
+    }
+
+    match /members/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /entries/{id} {
+      allow read: if hasRole(['teacher', 'reader']);
+      allow create: if hasRole(['teacher']) && validEntry(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if hasRole(['teacher']) && validEntry(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if hasRole(['teacher']);
+    }
+
+    function validStatuses(statuses) {
+      return statuses is map &&
+        statuses.keys().hasOnly([
+          '1', '2', '3', '4', '5', '6', '7', '8', '9', '10',
+          '11', '12', '13', '14', '15', '16', '17', '18', '19', '20',
+          '21', '22', '23', '24', '25', '26', '27', '28', '29', '30'
+        ]) &&
+        statuses.values().hasOnly(['submitted', 'pending', 'missing', 'late']);
+    }
+
+    function isLinkedItem(id) {
+      let path = /databases/$(database)/documents/entries/$(id);
+      return exists(path) && get(path).data.category in ['materials', 'homework'] &&
+        isDate(get(path).data.eventDate);
+    }
+
+    function isArchived(source, id) {
+      let key = source + '_' + id;
+      return exists(/databases/$(database)/documents/homeworkArchives/$(key));
+    }
+
+    function matchesArchive(data, original, dueDate, statuses) {
+      return data.category in ['materials', 'homework'] && data.category == original.category &&
+        data.title == original.title && data.detail == original.detail &&
+        isDate(data.dueDate) && data.dueDate == dueDate && data.statuses == statuses;
+    }
+
+    function matchesContactArchive(data) {
+      let original = get(/databases/$(database)/documents/entries/$(data.id)).data;
+      let progress = /databases/$(database)/documents/homeworkContactProgress/$(data.id);
+      return matchesArchive(data, original, original.eventDate,
+        exists(progress) ? get(progress).data.statuses : {});
+    }
+
+    function matchesManualArchive(data) {
+      let original = get(/databases/$(database)/documents/homeworkManualItems/$(data.id)).data;
+      return matchesArchive(data, original, original.dueDate, original.statuses);
+    }
+
+    function canRestore(data) {
+      let restoredId = 'restored_contact_' + data.id;
+      let restored = /databases/$(database)/documents/homeworkManualItems/$(restoredId);
+      return data.source == 'manual'
+        ? existsAfter(/databases/$(database)/documents/homeworkManualItems/$(data.id))
+        : isLinkedItem(data.id) || (existsAfter(restored) &&
+          getAfter(restored).data == {
+            'category': data.category, 'title': data.title, 'detail': data.detail,
+            'dueDate': data.dueDate, 'statuses': data.statuses
+          });
+    }
+
+    match /homeworkArchives/{key} {
+      allow read: if hasRole(['teacher']);
+      allow delete: if hasRole(['teacher']) && canRestore(resource.data);
+      allow create: if hasRole(['teacher']) &&
+        request.resource.data.keys().hasOnly([
+          'id', 'source', 'title', 'detail', 'category', 'dueDate', 'statuses', 'archivedAt'
+        ]) && request.resource.data.id is string && request.resource.data.id.matches('[^/]+') &&
+        request.resource.data.source in ['contact', 'manual'] &&
+        key == request.resource.data.source + '_' + request.resource.data.id &&
+        request.resource.data.archivedAt == request.time &&
+        (request.resource.data.source == 'contact' ? matchesContactArchive(request.resource.data) :
+          matchesManualArchive(request.resource.data));
+    }
+
+    match /homeworkContactProgress/{id} {
+      allow read: if hasRole(['teacher']);
+      allow create, update: if hasRole(['teacher']) && isLinkedItem(id) && !isArchived('contact', id) &&
+        request.resource.data.keys().hasOnly(['statuses']) &&
+        validStatuses(request.resource.data.statuses);
+    }
+
+    match /homeworkManualItems/{id} {
+      allow read: if hasRole(['teacher']);
+      allow create: if hasRole(['teacher']) &&
+        request.resource.data.keys().hasOnly(['category', 'title', 'detail', 'dueDate', 'statuses']) &&
+        request.resource.data.category in ['materials', 'homework'] &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100 &&
+        request.resource.data.detail is string && request.resource.data.detail.size() <= 1500 &&
+        isDate(request.resource.data.dueDate) && validStatuses(request.resource.data.statuses);
+      allow update: if hasRole(['teacher']) && !isArchived('manual', id) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statuses']) &&
+        validStatuses(request.resource.data.statuses);
+    }
+  }
+}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183832">
+  <title>作業繳交系統</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-content">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✓</span> 班級繳交簿</div>
+      <div class="account">
+        <span id="mode" class="mode" hidden></span>
+        <button type="button" id="sign-out" class="sign-out" hidden>登出</button>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="access" class="card access">
+      <h1>作業繳交系統</h1>
+      <p id="access-message" role="status">正在載入…</p>
+      <form id="sign-in" hidden>
+        <label>電子郵件<input type="email" name="email" autocomplete="username" required></label>
+        <label>密碼<input type="password" name="password" autocomplete="current-password" required></label>
+        <p class="error" role="alert" hidden></p>
+        <button class="primary" type="submit">登入</button>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <div class="page-heading">
+        <div><h1>作業繳交系統</h1><p>查看班級事項，登記 1～30 號的繳交狀態。</p></div>
+        <button class="primary" type="button" id="new-item"><span aria-hidden="true">＋</span> 新增事項</button>
+      </div>
+      <nav class="views" aria-label="繳交紀錄檢視">
+        <button type="button" data-view="active" aria-pressed="true">進行中</button>
+        <button type="button" data-view="archive" aria-pressed="false">封存紀錄</button>
+        <button type="button" data-view="student" aria-pressed="false">學生繳交歷史</button>
+      </nav>
+      <p class="error" id="load-error" role="alert" hidden></p>
+      <div class="workspace" id="item-workspace">
+        <aside class="card items" aria-labelledby="items-title">
+          <div class="list-heading"><h2 id="items-title">繳交事項</h2><span id="item-count"></span></div>
+          <div id="item-list"></div>
+        </aside>
+        <section class="card detail" id="detail" aria-labelledby="item-title">
+          <div id="empty-detail"><h2 id="empty-title">正在載入事項…</h2></div>
+          <div id="item-detail" hidden>
+            <div class="detail-heading">
+              <div>
+                <div class="item-meta"><span id="item-category"></span><span id="item-source"></span><time id="item-date"></time></div>
+                <h2 id="item-title"></h2>
+                <p id="item-description" hidden></p>
+              </div>
+              <div class="detail-actions">
+                <button type="button" class="outline" id="mark-all"><span aria-hidden="true">✓</span> 一鍵繳交</button>
+                <button type="button" class="outline" id="archive-item">封存事項</button>
+                <button type="button" class="outline" id="restore-item" hidden>還原事項</button>
+              </div>
+            </div>
+            <div class="progress-area">
+              <div class="progress-heading"><span>繳交進度</span><strong id="progress-text"></strong></div>
+              <div id="progress-bar" class="progress-bar" role="img"></div>
+              <ul id="legend" class="legend"></ul>
+            </div>
+            <div class="roster-heading"><h3>學生繳交狀態</h3><span>共 30 位</span></div>
+            <div id="roster" class="roster"></div>
+          </div>
+        </section>
+      </div>
+      <section id="student-history" class="card student-history" aria-labelledby="student-history-title" hidden>
+        <div class="history-heading">
+          <div>
+            <h2 id="student-history-title">學生繳交歷史</h2>
+            <p>列出進行中和已封存事項裡的未交與待補紀錄。</p>
+          </div>
+          <label>學生座號<select id="history-student"></select></label>
+        </div>
+        <p id="history-summary" role="status"></p>
+        <ul id="history-list" class="history-list"></ul>
+      </section>
+      <p id="notice" class="notice" role="status" hidden></p>
+    </div>
+  </main>
+  <dialog id="item-dialog" aria-labelledby="dialog-title">
+    <form id="item-form">
+      <div class="dialog-heading"><h2 id="dialog-title">新增繳交事項</h2><button class="close" type="button" aria-label="關閉">×</button></div>
+      <label>事項名稱<input name="title" maxlength="100" required autofocus></label>
+      <div class="form-row">
+        <label>類別<select name="category"><option value="homework">作業</option><option value="materials">攜帶與繳交</option></select></label>
+        <label>繳交日期<input name="dueDate" type="date" min="1000-01-01" max="9999-12-31" required></label>
+      </div>
+      <label>備註（選填）<textarea name="detail" maxlength="1500" rows="3"></textarea></label>
+      <p class="error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" class="outline cancel">取消</button><button type="submit" class="primary">新增事項</button></div>
+    </form>
+  </dialog>
+  <dialog id="archive-dialog" aria-labelledby="archive-title">
+    <form method="dialog">
+      <div class="dialog-heading"><h2 id="archive-title">封存事項</h2></div>
+      <p id="archive-message"></p>
+      <div class="dialog-actions"><button class="outline" value="cancel" autofocus>取消</button><button class="primary" value="archive">確認封存</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
